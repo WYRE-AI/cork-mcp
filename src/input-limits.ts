@@ -52,7 +52,7 @@ export function toolInputTooLargeResult(max = MAX_TOOL_INPUT_ELEMENTS) {
     content: [
       {
         type: 'text' as const,
-        text: `Tool input has more than ${max} values. Send fewer or shorter values.`,
+        text: `Tool input exceeds the limit of ${max} array entries and object fields combined. Remove array entries or object fields and retry.`,
       },
     ],
     isError: true,

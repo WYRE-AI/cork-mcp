@@ -47,9 +47,12 @@ describe('countToolInputElements', () => {
     expect(toolInputTooLarge(undefined)).toBe(false);
   });
 
-  it('builds the McpServer-compatible error result', () => {
-    expect(toolInputTooLargeResult()).toEqual({
-      content: [{ type: 'text', text: 'Tool input has more than 10000 values. Send fewer or shorter values.' }],
+  it('builds the McpServer-compatible error result with the supplied limit', () => {
+    expect(toolInputTooLargeResult(5)).toEqual({
+      content: [{
+        type: 'text',
+        text: 'Tool input exceeds the limit of 5 array entries and object fields combined. Remove array entries or object fields and retry.',
+      }],
       isError: true,
     });
   });
@@ -182,7 +185,9 @@ describe('HTTP request limits', () => {
     expect(res.status).toBe(200);
     const result = JSON.parse(res.body).result;
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('more than 10000 values. Send fewer or shorter values.');
+    expect(result.content[0].text).toBe(
+      'Tool input exceeds the limit of 10000 array entries and object fields combined. Remove array entries or object fields and retry.',
+    );
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
