@@ -8,6 +8,8 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 
 ### Fixed
 
+- Oversized tool input errors explain the combined limit and tell callers to remove array entries or object fields before retrying.
+
 - **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
   target was parsed against the client-supplied `Host` header, and a value that does not parse
   (or a target such as `//`) threw inside the request listener before authentication. The
