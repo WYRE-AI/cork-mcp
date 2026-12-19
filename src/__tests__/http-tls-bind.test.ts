@@ -12,7 +12,7 @@ import { request as httpsRequest, type Server as HttpsServer } from 'node:https'
 import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { isLoopbackHost, startHttpServer } from '../http.js';
 
 const TEST_SECRET = 'test-s2s-tls-bind-secret-do-not-use-in-prod';
@@ -68,20 +68,19 @@ let certFile = '';
 let keyFile = '';
 let opensslSkipReason: string | undefined;
 
-beforeAll(() => {
-  try {
-    opensslDir = mkdtempSync(join(tmpdir(), 'cork-mcp-tls-'));
-    certFile = join(opensslDir, 'cert.pem');
-    keyFile = join(opensslDir, 'key.pem');
-    execFileSync(
-      'openssl',
-      ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-days', '1', '-keyout', keyFile, '-out', certFile],
-      { stdio: 'ignore' }
-    );
-  } catch {
-    opensslSkipReason = 'openssl is unavailable, cannot generate a throwaway certificate';
-  }
-});
+// Runs at module initialization so `it.skipIf` sees the final skip state.
+try {
+  opensslDir = mkdtempSync(join(tmpdir(), 'cork-mcp-tls-'));
+  certFile = join(opensslDir, 'cert.pem');
+  keyFile = join(opensslDir, 'key.pem');
+  execFileSync(
+    'openssl',
+    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-days', '1', '-keyout', keyFile, '-out', certFile],
+    { stdio: 'ignore' }
+  );
+} catch {
+  opensslSkipReason = 'openssl is unavailable, cannot generate a throwaway certificate';
+}
 
 afterAll(() => {
   if (opensslDir) rmSync(opensslDir, { recursive: true, force: true });

@@ -78,6 +78,12 @@ function readS2sSecret(): { secret: string; isPlaceholder: boolean } {
   return { secret: isPlaceholder ? '' : raw, isPlaceholder };
 }
 
+/**
+ * Returns true when `host` is a loopback listen address: `localhost`, `::1`,
+ * `[::1]`, or a dotted-quad IPv4 address in 127.0.0.0/8 (optionally
+ * `::ffff:`-mapped). Any other input, including shorthand IPv4 and other
+ * hostnames, returns false so callers fail closed.
+ */
 export function isLoopbackHost(host: string): boolean {
   const normalized = host.trim().toLowerCase();
   if (normalized === 'localhost' || normalized === '::1' || normalized === '[::1]') return true;
