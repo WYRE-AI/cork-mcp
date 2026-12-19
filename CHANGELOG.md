@@ -6,9 +6,11 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- Oversized tool input errors explain the combined limit and tell callers to remove array entries or object fields before retrying.
+- Changed the oversized tool-input error message to report the configured maximum number of array entries and object fields combined and ask callers to send fewer or shorter values before retrying.
+
+### Fixed
 
 - **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
   target was parsed against the client-supplied `Host` header, and a value that does not parse

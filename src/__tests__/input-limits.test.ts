@@ -51,7 +51,7 @@ describe('countToolInputElements', () => {
     expect(toolInputTooLargeResult(5)).toEqual({
       content: [{
         type: 'text',
-        text: 'Tool input exceeds the limit of 5 array entries and object fields combined. Remove array entries or object fields and retry.',
+        text: 'Tool input exceeds the configured maximum of 5 array entries and object fields combined. Send fewer or shorter values and retry.',
       }],
       isError: true,
     });
@@ -186,7 +186,7 @@ describe('HTTP request limits', () => {
     const result = JSON.parse(res.body).result;
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toBe(
-      'Tool input exceeds the limit of 10000 array entries and object fields combined. Remove array entries or object fields and retry.',
+      'Tool input exceeds the configured maximum of 10000 array entries and object fields combined. Send fewer or shorter values and retry.',
     );
     expect(dispatch).not.toHaveBeenCalled();
   });
