@@ -6,11 +6,39 @@ import { logger } from './utils/logger.js';
 import { MAX_REQUEST_BODY_BYTES } from './input-limits.js';
 import { verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
 
+const MIN_S2S_SECRET_LENGTH = 32;
+const PLACEHOLDER_SECRETS = new Set([
+  'replace-with-a-real-secret', 'your-s2s-secret', 'your-secret', 'changeme',
+  'change-me', 'placeholder', 'secret', 'example', 'replace-me', 's2s-secret',
+]);
+
 export async function startHttpServer(): Promise<HttpServer> {
-  const S2S_SECRET = process.env.CONDUIT_S2S_SECRET || '';
+  const authMode = process.env.AUTH_MODE || 'env';
+  if (authMode !== 'env' && authMode !== 'gateway') {
+    throw new Error('Invalid AUTH_MODE. Expected "env" or "gateway".');
+  }
+  const isGatewayMode = authMode === 'gateway';
+  const s2sSecret = (process.env.CONDUIT_S2S_SECRET ?? '').trim();
+  if (PLACEHOLDER_SECRETS.has(s2sSecret.toLowerCase())) {
+    throw new Error('CONDUIT_S2S_SECRET is a known placeholder.');
+  }
+  if (s2sSecret && s2sSecret.length < MIN_S2S_SECRET_LENGTH) {
+    throw new Error(`CONDUIT_S2S_SECRET must be at least ${MIN_S2S_SECRET_LENGTH} characters after trimming.`);
+  }
+
   const port = parseInt(process.env.MCP_HTTP_PORT || '8080', 10);
-  const host = process.env.MCP_HTTP_HOST || '0.0.0.0';
-  const isGatewayMode = process.env.AUTH_MODE === 'gateway';
+  const configuredHost = process.env.MCP_HTTP_HOST?.trim();
+  let host = configuredHost || '0.0.0.0';
+  if (!s2sSecret) {
+    if (process.env.MCP_ALLOW_INSECURE_DEV !== '1') {
+      throw new Error('CONDUIT_S2S_SECRET is empty. Set it or use MCP_ALLOW_INSECURE_DEV=1 for local development only.');
+    }
+    if (configuredHost && !['127.0.0.1', 'localhost', '::1', '[::1]'].includes(configuredHost.toLowerCase())) {
+      throw new Error('MCP_ALLOW_INSECURE_DEV=1 without CONDUIT_S2S_SECRET requires a loopback MCP_HTTP_HOST.');
+    }
+    host = '127.0.0.1';
+    logger.warn('Local development only. X-Gateway-S2S checks are disabled on 127.0.0.1.');
+  }
 
   const httpServer = createHttpServer(async (req, res) => {
     // Only the path is used, so parse against a fixed base rather than the
@@ -50,7 +78,7 @@ export async function startHttpServer(): Promise<HttpServer> {
       return;
     }
 
-    if (S2S_SECRET && !verifyS2sHeader(req.headers[S2S_HEADER] as string | undefined, S2S_SECRET)) {
+    if (s2sSecret && !verifyS2sHeader(req.headers[S2S_HEADER] as string | undefined, s2sSecret)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -129,7 +157,8 @@ export async function startHttpServer(): Promise<HttpServer> {
 if (process.env.VITEST !== 'true') {
   if (process.env.MCP_TRANSPORT === 'http') {
     startHttpServer().catch((error) => {
-      logger.error('Fatal startup error', error);
+      const message = error instanceof Error ? error.message : 'Startup failed';
+      logger.error(`Refusing to start HTTP transport. ${message}`);
       process.exit(1);
     });
   } else {
