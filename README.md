@@ -2,6 +2,26 @@
 
 MCP server for [Cork](https://corkinc.com/)'s cyber-insurance API for MSPs - clients and their warranty/coverage status, Cork Cyber Score history, risk & compliance events, software vulnerabilities (CVE/CVSS/EPSS/KEV), connected integrations, invoices, distributor partners, and software-installer metadata - for AI assistants and the WYRE Conduit gateway.
 
+## Deployment models
+
+### Behind Conduit (supported)
+
+Conduit runs cork-mcp as a container sidecar and calls it through the Conduit gateway. The gateway signs every `/mcp` request with `X-Gateway-S2S`. Behind Conduit, `CONDUIT_S2S_SECRET` is the per-vendor key Conduit issues, not a shared master secret. This is the supported production path.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `MCP_TRANSPORT=http` and provide `CONDUIT_S2S_SECRET`. Use `AUTH_MODE=env` with `CORK_API_KEY`, or `AUTH_MODE=gateway` with an `X-Cork-Api-Key` header on each request. Every `/mcp` request must carry a valid `X-Gateway-S2S` header signed with `CONDUIT_S2S_SECRET`. Missing or invalid signatures return 401.
+
+The HTTP server refuses to start when `CONDUIT_S2S_SECRET` is missing, is a known placeholder, or has fewer than 32 characters after trimming. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret on `127.0.0.1`. Use `GET /health` for a health check (no credentials required).
+
+### Self-hosted Cloudflare Worker
+
+Not supported. This repo does not ship a Cloudflare Workers entry.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
+
 ## Authentication
 
 Cork authenticates with a static **Bearer API key**, generated in Cork's Admin UI (Settings -> API). Cork's OpenAPI spec also documents an OAuth2 flow for their own remote MCP server, but the underlying credential is the same API key - this connector never performs an OAuth dance, it only ever holds a live bearer key, sent as `Authorization: Bearer <key>` to Cork's API. In gateway mode the key arrives per-request via the `X-Cork-Api-Key` header; in local/stdio mode it's read once from `CORK_API_KEY`.
@@ -12,13 +32,14 @@ Cork authenticates with a static **Bearer API key**, generated in Cork's Admin U
 |---|---|
 | `CORK_API_KEY` | Bearer API key issued by Cork's Admin UI. |
 | `MCP_TRANSPORT` | `stdio` (default) or `http`. |
-| `AUTH_MODE` | `env` (default, reads the var above) or `gateway` (credential arrives per-request via the `X-Cork-Api-Key` header, injected by the Conduit gateway). |
-| `CONDUIT_S2S_SECRET` | When set, the HTTP transport requires a valid `X-Gateway-S2S` header (Conduit sidecar auth) on every `/mcp` request. |
+| `AUTH_MODE` | Unset, empty or `env` reads `CORK_API_KEY`. The Docker image defaults to `gateway`, which requires `X-Cork-Api-Key` per request. Other values prevent HTTP startup. |
+| `CONDUIT_S2S_SECRET` | Required for HTTP signature verification. Use a strong random secret with at least 32 characters after trimming. Stdio does not use it. |
+| `MCP_ALLOW_INSECURE_DEV` | Set to `1` only for local HTTP development with an empty secret. The server binds to `127.0.0.1` and rejects non-loopback `MCP_HTTP_HOST` settings. A configured secret still requires signed requests. |
 | `LOG_LEVEL` | `debug` \| `info` (default) \| `warn` \| `error`. |
 
 ### Request limits
 
-- HTTP request bodies are capped at 256 KiB (262144 bytes). After the `X-Gateway-S2S` check (and, in gateway mode, the `X-Cork-Api-Key` presence check, both 401) passes, a `Content-Length` above the cap returns 413 with a JSON-RPC error; bodies without `Content-Length` are capped by the MCP SDK transport. Unauthenticated requests still get 401 first.
+- HTTP request bodies are capped at 256 KiB (262144 bytes). After the `X-Gateway-S2S` check (and, in gateway mode, the `X-Cork-Api-Key` presence check, both 401) passes, a `Content-Length` above the cap returns 413 with a JSON-RPC error; bodies without `Content-Length` are capped by the MCP SDK transport.
 - `tools/call` arguments are capped at 10,000 elements (every array item and object key at any depth). Larger inputs return an `isError` tool result and are never dispatched.
 
 These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion during validation) and GHSA-f897-62hf-6gxq (no request body / batch cap).
@@ -106,7 +127,7 @@ npm run lint   # tsc --noEmit
 
 ```bash
 docker build -t cork-mcp .
-docker run -p 8080:8080 -e CORK_API_KEY=... cork-mcp
+docker run -p 8080:8080 -e AUTH_MODE=env -e CORK_API_KEY -e CONDUIT_S2S_SECRET cork-mcp
 ```
 
 ## Verifying the image
